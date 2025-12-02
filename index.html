@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>High Stakes Poker - Texas Hold'em</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+        :root {
+            --stake-dark: #0f212e;
+            --stake-card: #1a2c38;
+            --stake-hover: #213743;
+            --stake-green: #00e701;
+            --stake-green-hover: #00c201;
+            --card-width: 60px;
+            --card-height: 84px;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--stake-dark);
+            color: white;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Card Styles */
+        .playing-card {
+            width: var(--card-width);
+            height: var(--card-height);
+            background-color: white;
+            border-radius: 6px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 4px;
+            position: relative;
+            font-weight: bold;
+            font-size: 0.9rem;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.27), left 0.4s ease;
+            backface-visibility: hidden;
+        }
+        
+        @media (min-width: 768px) {
+            :root {
+                --card-width: 80px;
+                --card-height: 112px;
+            }
+            .playing-card {
+                font-size: 1.2rem;
+                padding: 6px;
+                border-radius: 8px;
+            }
+        }
+
+        .suit-red { color: #e91e63; }
+        .suit-black { color: #2d3436; }
+
+        .card-back {
+            background: linear-gradient(135deg, #1a2c38 25%, #213743 25%, #213743 50%, #1a2c38 50%, #1a2c38 75%, #213743 75%, #213743 100%);
+            background-size: 20px 20px;
+            border: 2px solid #fff;
+        }
+        
+        .card-center-suit {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.8rem;
+            opacity: 0.2;
+        }
+
+        /* Chip Styles */
+        .chip {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 3px dashed white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: transform 0.1s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+            position: relative;
+        }
+        .chip:active { transform: scale(0.95); }
+        .chip::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            border-radius: 50%;
+            border: 1px solid rgba(0,0,0,0.2);
+        }
+        .chip-small { width: 30px; height: 30px; font-size: 0.6rem; border-width: 2px; }
+        .chip-5 { background: #f44336; color: white; }
+        .chip-25 { background: #4caf50; color: white; }
+        .chip-100 { background: #212121; color: white; border-color: #ffd700; }
+
+        /* Animations */
+        @keyframes dealSlide {
+            0% { transform: translateY(-100px) scale(0.5); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        .animate-deal { animation: dealSlide 0.4s ease-out forwards; }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(0, 231, 1, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(0, 231, 1, 0); }
+            100% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(0, 231, 1, 0); }
+        }
+        .thinking-indicator {
+            animation: pulse-ring 2s infinite;
+        }
+
+        /* Opponent Layout */
+        .opponent-seat {
+            transition: all 0.3s ease;
+        }
+        .opponent-active {
+            border-color: #00e701;
+            box-shadow: 0 0 15px rgba(0, 231, 1, 0.2);
+        }
+        .opponent-folded {
+            opacity: 0.5;
+            filter: grayscale(1);
+        }
+
+        /* Community Area */
+        .community-card-slot {
+            width: var(--card-width);
+            height: var(--card-height);
+            border: 2px dashed #2f4553;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+        
+        .modal-enter { animation: popIn 0.2s ease-out; }
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col bg-[#0f212e]">
+
+    <!-- Navbar -->
+    <nav class="h-16 bg-[#1a2c38] flex items-center justify-between px-4 shadow-lg z-20 shrink-0">
+        <div class="flex items-center gap-4">
+            <div class="font-bold text-lg md:text-xl tracking-wider text-white flex items-center gap-2">
+                 <i class="fas fa-spade text-[#00e701]"></i> CASINO
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <div class="bg-[#0f212e] rounded-full px-4 py-2 flex items-center gap-3 border border-[#213743]">
+                <span class="text-sm text-gray-400">Balance</span>
+                <span id="balanceDisplay" class="font-mono font-bold text-[#00e701] text-shadow-glow">$1,000.00</span>
+                <button onclick="openWallet()" class="bg-[#2f4553] hover:bg-[#3d5565] text-white px-3 py-1 rounded text-xs font-bold transition">Wallet</button>
+            </div>
+            <div class="hidden md:flex font-black italic tracking-tighter text-2xl text-white ml-4">
+                stake<span class="text-gray-500">.com</span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Game Container -->
+    <main class="flex-1 relative flex flex-col items-center justify-between p-2 overflow-hidden w-full max-w-6xl mx-auto">
+        
+        <!-- Table Decor -->
+        <div class="absolute inset-0 flex items-center justify-center opacity-5 pointer-events-none">
+            <div class="w-[90%] h-[60%] border-4 border-white rounded-[200px]"></div>
+        </div>
+
+        <!-- Setup Overlay (Initial State) -->
+        <div id="setupScreen" class="absolute inset-0 z-40 bg-[#0f212e] flex flex-col items-center justify-center">
+            <h1 class="text-4xl md:text-6xl font-black italic text-white mb-8 tracking-tighter">TEXAS HOLD'EM</h1>
+            <div class="bg-[#1a2c38] p-8 rounded-2xl border border-[#2f4553] shadow-2xl w-full max-w-md">
+                <label class="block text-gray-400 text-sm font-bold mb-4">NUMBER OF OPPONENTS</label>
+                <div class="flex justify-between items-center mb-6 bg-[#0f212e] p-2 rounded-lg">
+                    <button onclick="adjustOpponents(-1)" class="w-10 h-10 bg-[#2f4553] rounded hover:bg-[#3d5565] text-white font-bold">-</button>
+                    <span id="opponentCountDisplay" class="text-2xl font-mono text-[#00e701] font-bold">3</span>
+                    <button onclick="adjustOpponents(1)" class="w-10 h-10 bg-[#2f4553] rounded hover:bg-[#3d5565] text-white font-bold">+</button>
+                </div>
+                
+                <label class="block text-gray-400 text-sm font-bold mb-4">STARTING STACK</label>
+                <div class="bg-[#0f212e] rounded border border-[#2f4553] flex items-center p-3 mb-8">
+                    <span class="text-gray-400 mr-2">$</span>
+                    <input type="number" id="startStackInput" value="1000" class="bg-transparent text-white text-lg w-full focus:outline-none font-mono">
+                </div>
+
+                <button onclick="initGame()" class="w-full bg-[#00e701] hover:bg-[#00c201] text-black font-bold py-4 rounded-lg shadow-[0_0_20px_rgba(0,231,1,0.3)] transform transition active:scale-95 text-lg uppercase tracking-wide">
+                    Start Table
+                </button>
+            </div>
+        </div>
+
+        <!-- Opponents Area (Top arc) -->
+        <div id="opponentsArea" class="w-full flex justify-center gap-2 md:gap-8 flex-wrap mt-2 min-h-[140px] z-10">
+            <!-- Opponents injected here -->
+        </div>
+
+        <!-- Center Table (Community + Pot) -->
+        <div class="flex flex-col items-center justify-center gap-4 my-4 z-10 w-full">
+            <div class="flex items-center gap-4">
+                <div class="bg-[#0f212e]/90 px-6 py-2 rounded-full border border-[#2f4553] flex items-center gap-2 shadow-lg">
+                    <span class="text-gray-400 text-xs uppercase tracking-wider">Pot</span>
+                    <span id="potDisplay" class="text-white font-mono font-bold text-lg">$0</span>
+                </div>
+                <div id="gamePhaseDisplay" class="text-gray-500 text-xs font-mono uppercase tracking-widest">PRE-FLOP</div>
+            </div>
+
+            <!-- Community Cards Container -->
+            <div id="communityArea" class="flex justify-center gap-2 md:gap-4 h-[90px] md:h-[120px]">
+                <div class="community-card-slot"></div>
+                <div class="community-card-slot"></div>
+                <div class="community-card-slot"></div>
+                <div class="community-card-slot"></div>
+                <div class="community-card-slot"></div>
+            </div>
+            
+            <div id="handResult" class="h-8 text-xl font-bold text-white text-center text-shadow-glow opacity-0 transition-opacity"></div>
+        </div>
+
+        <!-- Player Area (Bottom) -->
+        <div class="w-full flex flex-col items-center z-10 mb-2">
+            <!-- Player Info Bubble -->
+            <div class="mb-2 flex items-center gap-2">
+                <div id="playerIndicator" class="w-3 h-3 rounded-full bg-gray-500"></div>
+                <span class="text-gray-400 text-xs font-bold tracking-wider">YOU</span>
+                <span id="playerHandName" class="text-[#00e701] font-mono text-xs"></span>
+            </div>
+
+            <!-- Player Cards -->
+            <div id="playerHand" class="flex justify-center gap-1 mb-4 h-[90px] md:h-[120px]">
+                <!-- Cards injected -->
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Controls Footer -->
+    <footer class="bg-[#1a2c38] border-t border-[#213743] p-4 z-20 shrink-0">
+        <div class="max-w-5xl mx-auto flex flex-col md:flex-row gap-4 items-center justify-between">
+            
+            <!-- Turn Info / Bet Slider -->
+            <div id="turnControls" class="flex flex-col gap-2 w-full md:w-auto opacity-50 pointer-events-none transition-opacity duration-300">
+                <div class="flex items-center justify-between text-xs text-gray-400 px-1">
+                    <span>Raise Amount</span>
+                    <span id="raiseAmountDisplay" class="text-white font-mono">$0</span>
+                </div>
+                <div class="bg-[#0f212e] p-2 rounded-lg flex items-center gap-2 w-full md:w-64">
+                    <input type="range" id="raiseSlider" min="0" max="1000" step="10" class="w-full accent-[#00e701] h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div id="actionButtons" class="w-full md:w-auto flex gap-2 md:gap-4 opacity-50 pointer-events-none transition-opacity duration-300">
+                <button onclick="handleUserAction('fold')" class="flex-1 bg-[#2f4553] hover:bg-[#3d5565] text-white font-bold py-3 px-6 rounded-md border-b-4 border-[#1a2c38] active:border-b-0 active:translate-y-1 transition text-sm uppercase">
+                    Fold
+                </button>
+                <button onclick="handleUserAction('check')" id="btnCheckCall" class="flex-1 bg-[#2f4553] hover:bg-[#3d5565] text-white font-bold py-3 px-6 rounded-md border-b-4 border-[#1a2c38] active:border-b-0 active:translate-y-1 transition text-sm uppercase">
+                    Check
+                </button>
+                <button onclick="handleUserAction('raise')" id="btnRaise" class="flex-1 bg-[#00e701] hover:bg-[#00c201] text-black font-bold py-3 px-6 rounded-md border-b-4 border-[#00b001] active:border-b-0 active:translate-y-1 transition text-sm uppercase">
+                    Raise
+                </button>
+            </div>
+            
+            <!-- Next Hand Button -->
+            <div id="nextHandControls" class="hidden w-full md:w-auto">
+                 <button onclick="startNextHand()" class="w-full md:w-48 bg-[#00e701] hover:bg-[#00c201] text-black font-bold py-3 md:py-4 rounded-md shadow-lg transform transition active:scale-95 text-lg uppercase tracking-wide">
+                    Next Hand <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Wallet Modal -->
+    <div id="walletModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur hidden flex items-center justify-center p-4">
+        <div class="bg-[#1a2c38] w-full max-w-md rounded-xl shadow-2xl overflow-hidden modal-enter">
+            <div class="p-4 border-b border-[#2f4553] flex justify-between items-center">
+                <h3 class="text-white font-bold text-lg">Deposit Funds</h3>
+                <button onclick="closeWallet()" class="text-gray-400 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6">
+                <div class="flex gap-4 mb-6 justify-center">
+                    <div class="bg-[#2f4553] p-3 rounded-lg border border-[#00e701] cursor-pointer"><i class="fab fa-paypal text-3xl text-blue-400"></i></div>
+                    <div class="bg-[#2f4553] p-3 rounded-lg opacity-50 cursor-pointer"><i class="fab fa-bitcoin text-3xl text-yellow-500"></i></div>
+                </div>
+                <div class="bg-[#0f212e] rounded border border-[#2f4553] flex items-center p-3 mb-6">
+                    <span class="text-gray-400 mr-2">$</span>
+                    <input type="number" id="depositAmount" value="1000" class="bg-transparent text-white text-lg w-full focus:outline-none font-mono">
+                </div>
+                <button onclick="processDeposit()" class="w-full bg-[#00e701] hover:bg-[#00c201] text-black font-bold py-3 rounded-lg">Add Funds</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Constants & Config ---
+        const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+        const SUITS = ['h', 'd', 'c', 's'];
+        const SUIT_ICONS = { 'h': '♥', 'd': '♦', 'c': '♣', 's': '♠' };
+        
+        // --- Game State ---
+        let players = []; // 0 is Human, 1..N are AI
+        let communityCards = [];
+        let deck = [];
+        let pot = 0;
+        let currentBet = 0; // The highest bet in the current round
+        let dealerIndex = 0;
+        let activePlayerIndex = 0;
+        let gameStage = 'preflop'; // preflop, flop, turn, river, showdown
+        let numOpponents = 3;
+        let smallBlind = 10;
+        let bigBlind = 20;
+
+        // --- DOM Elements ---
+        const els = {
+            setupScreen: document.getElementById('setupScreen'),
+            opponentCountDisplay: document.getElementById('opponentCountDisplay'),
+            opponentsArea: document.getElementById('opponentsArea'),
+            communityArea: document.getElementById('communityArea'),
+            playerHand: document.getElementById('playerHand'),
+            potDisplay: document.getElementById('potDisplay'),
+            balanceDisplay: document.getElementById('balanceDisplay'),
+            turnControls: document.getElementById('turnControls'),
+            actionButtons: document.getElementById('actionButtons'),
+            gamePhaseDisplay: document.getElementById('gamePhaseDisplay'),
+            nextHandControls: document.getElementById('nextHandControls'),
+            btnCheckCall: document.getElementById('btnCheckCall'),
+            btnRaise: document.getElementById('btnRaise'),
+            raiseSlider: document.getElementById('raiseSlider'),
+            raiseAmountDisplay: document.getElementById('raiseAmountDisplay'),
+            playerIndicator: document.getElementById('playerIndicator'),
+            playerHandName: document.getElementById('playerHandName'),
+            walletModal: document.getElementById('walletModal'),
+            depositInput: document.getElementById('depositAmount')
+        };
+
+        // --- Setup Logic ---
+        function adjustOpponents(delta) {
+            numOpponents += delta;
+            if(numOpponents < 1) numOpponents = 1;
+            if(numOpponents > 5) numOpponents = 5;
+            els.opponentCountDisplay.innerText = numOpponents;
+        }
+
+        function initGame() {
+            const startStack = parseInt(document.getElementById('startStackInput').value) || 1000;
+            
+            // Create Players
+            players = [];
+            // Human
+            players.push({ 
+                id: 0, name: "You", isHuman: true, chips: startStack, 
+                hand: [], status: 'active', currentRoundBet: 0, totalInvested: 0 
+            });
+            // AI
+            const aiNames = ["Viktor", "Dwan", "Ivey", "Negreanu", "Hellmuth"];
+            for(let i=0; i<numOpponents; i++) {
+                players.push({ 
+                    id: i+1, name: aiNames[i], isHuman: false, chips: startStack, 
+                    hand: [], status: 'active', currentRoundBet: 0, totalInvested: 0 
+                });
+            }
+
+            els.setupScreen.classList.add('hidden');
+            renderOpponentSeats();
+            startNextHand();
+        }
+
+        function renderOpponentSeats() {
+            els.opponentsArea.innerHTML = '';
+            // Render only AI (index 1 to end)
+            for(let i=1; i<players.length; i++) {
+                const p = players[i];
+                const seat = document.createElement('div');
+                seat.id = `seat-${i}`;
+                seat.className = 'opponent-seat bg-[#1a2c38] border-2 border-[#2f4553] p-2 rounded-xl flex flex-col items-center min-w-[100px] relative transition-all';
+                seat.innerHTML = `
+                    <div class="absolute -top-3 w-8 h-8 rounded-full bg-[#2f4553] border border-gray-600 flex items-center justify-center text-xs font-bold text-gray-300">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <div class="mt-4 text-xs font-bold text-gray-400">${p.name}</div>
+                    <div class="font-mono text-[#00e701] text-xs">$<span id="chips-${i}">${p.chips}</span></div>
+                    <div id="cards-${i}" class="flex gap-1 mt-1 h-[40px] items-center justify-center"></div>
+                    <div id="action-${i}" class="absolute -bottom-3 bg-[#0f212e] text-white text-[10px] px-2 py-0.5 rounded-full border border-gray-600 hidden">Checking...</div>
+                    <div id="bet-${i}" class="absolute -right-2 top-0 bg-yellow-600 text-white text-[10px] px-1 rounded-full hidden font-mono">0</div>
+                `;
+                els.opponentsArea.appendChild(seat);
+            }
+        }
+
+        // --- Core Game Loop ---
+        function startNextHand() {
+            // Reset State
+            communityCards = [];
+            deck = createDeck();
+            pot = 0;
+            currentBet = 0;
+            gameStage = 'preflop';
+            players.forEach(p => {
+                p.hand = [];
+                p.status = p.chips > 0 ? 'active' : 'busted';
+                p.currentRoundBet = 0;
+                p.handStrength = null;
+            });
+
+            // Move Dealer Button
+            dealerIndex = (dealerIndex + 1) % players.length;
+            
+            // Check active players count
+            const activeCount = players.filter(p => p.status !== 'busted').length;
+            if(activeCount < 2) {
+                alert("Game Over! " + (players[0].chips > 0 ? "You Won!" : "You Lost!"));
+                location.reload();
+                return;
+            }
+
+            // Update UI
+            els.nextHandControls.classList.add('hidden');
+            els.gamePhaseDisplay.innerText = "PRE-FLOP";
+            document.getElementById('handResult').style.opacity = '0';
+            updatePotUI();
+            updateBalanceUI();
+            
+            // Clear Cards
+            els.communityArea.innerHTML = ''; 
+            for(let i=0; i<5; i++) {
+                const slot = document.createElement('div');
+                slot.className = 'community-card-slot';
+                els.communityArea.appendChild(slot);
+            }
+            els.playerHand.innerHTML = '';
+            for(let i=1; i<players.length; i++) {
+                document.getElementById(`cards-${i}`).innerHTML = '';
+                document.getElementById(`action-${i}`).classList.add('hidden');
+                document.getElementById(`bet-${i}`).classList.add('hidden');
+                document.getElementById(`seat-${i}`).classList.remove('opponent-active', 'opponent-folded');
+            }
+
+            // Blinds
+            postBlinds();
+            
+            // Deal Hole Cards
+            dealHoleCards();
+        }
+
+        function createDeck() {
+            let d = [];
+            for(let s of SUITS) for(let r of RANKS) d.push({rank:r, suit:s, value: RANKS.indexOf(r)+2});
+            for(let i=d.length-1; i>0; i--) { const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+            return d;
+        }
+
+        function postBlinds() {
+            // Simple logic: Dealer+1 is SB, Dealer+2 is BB
+            // Simplified: Just take bets from next 2 active players
+            // For this demo, let's just make players ante up automatically or standard play
+            // Let's do standard SB/BB
+            let sbPos = (dealerIndex + 1) % players.length;
+            let bbPos = (dealerIndex + 2) % players.length;
+            
+            // Force chips
+            placeBet(players[sbPos], Math.min(smallBlind, players[sbPos].chips));
+            placeBet(players[bbPos], Math.min(bigBlind, players[bbPos].chips));
+            
+            currentBet = bigBlind;
+            
+            // First to act is left of BB
+            activePlayerIndex = (bbPos + 1) % players.length;
+        }
+
+        function placeBet(player, amount) {
+            player.chips -= amount;
+            player.currentRoundBet += amount;
+            player.totalInvested += amount;
+            pot += amount;
+            
+            if(player.currentRoundBet > currentBet) currentBet = player.currentRoundBet;
+            
+            // UI Update
+            updatePotUI();
+            updateBalanceUI();
+            
+            if(!player.isHuman) {
+                const betBadge = document.getElementById(`bet-${player.id}`);
+                betBadge.innerText = player.currentRoundBet;
+                betBadge.classList.remove('hidden');
+                document.getElementById(`chips-${player.id}`).innerText = player.chips;
+            }
+        }
+
+        function dealHoleCards() {
+            // Deal 2 cards to everyone active
+            let dealQueue = [];
+            for(let i=0; i<2; i++) {
+                for(let pIndex=0; pIndex<players.length; pIndex++) {
+                    const idx = (dealerIndex + 1 + pIndex) % players.length;
+                    const p = players[idx];
+                    if(p.status === 'active') {
+                        dealQueue.push(() => {
+                            const card = deck.pop();
+                            p.hand.push(card);
+                            if(p.isHuman) renderPlayerCard(card);
+                            else renderOpponentCard(p.id);
+                        });
+                    }
+                }
+            }
+            
+            // Execute animation queue
+            let delay = 0;
+            dealQueue.forEach(fn => {
+                setTimeout(fn, delay);
+                delay += 100; // Fast deal
+            });
+
+            setTimeout(() => {
+                // Initial Evaluation
+                const eval = evaluate7Cards(players[0].hand); // Just 2 cards
+                els.playerHandName.innerText = "High Card"; // Placeholder until flop
+                runBettingRound();
+            }, delay + 500);
+        }
+
+        // --- Betting Round Logic ---
+        function runBettingRound() {
+            // Check if only one player left
+            if(checkWinnerByFold()) return;
+
+            // Check if betting is done (all active players match currentBet or are all-in)
+            // AND everyone has had a chance to act
+            // Simplified: Check if everyone matched currentBet
+            
+            const activePlayers = players.filter(p => p.status === 'active');
+            const allMatched = activePlayers.every(p => p.currentRoundBet === currentBet || p.chips === 0);
+            
+            // We need a mechanism to ensure everyone acted at least once if currentBet == 0
+            // For simplicity in this demo, we assume if all matched and we looped back, we go next stage.
+            // BUT: We need to handle the loop.
+            
+            // If it's user's turn
+            const currentPlayer = players[activePlayerIndex];
+
+            // Skip if busted or folded
+            if(currentPlayer.status !== 'active') {
+                nextTurn();
+                return;
+            }
+            
+            // Highlight active seat
+            highlightSeat(currentPlayer.id);
+
+            if(currentPlayer.isHuman) {
+                enableUserControls();
+            } else {
+                disableUserControls();
+                // AI THINKING TIME
+                const thinkTime = Math.random() * 2000 + 1000; // 1-3 seconds
+                showAiAction(currentPlayer.id, "Thinking...");
+                
+                setTimeout(() => {
+                    handleAiTurn(currentPlayer);
+                }, thinkTime);
+            }
+        }
+
+        function nextTurn() {
+            // Check if round complete
+            const activePlayers = players.filter(p => p.status === 'active' && p.chips > 0); // Players who can still bet
+            // Anyone who hasn't matched bet?
+            const unMatched = activePlayers.some(p => p.currentRoundBet < currentBet);
+            
+            // Also need to track if everyone acted. 
+            // Simplified: If we are back at the start of aggressive action or everyone checked.
+            // Let's use a simpler heuristic:
+            // If activePlayerIndex returns to the person who made the last aggressive action (raise), round ends.
+            // Or if everyone checked.
+            
+            // Hack for demo: Just rotate. If we hit human and he matches, go next.
+            // Real poker state machines are complex. We will try to detect "Round Over" simply.
+            
+            // If all active players have matched bets (and currentBet > 0) OR (currentBet == 0 and everyone checked)
+            // We need a variable `playersActedThisRound`.
+            
+            // Let's simply rotate index.
+            activePlayerIndex = (activePlayerIndex + 1) % players.length;
+            
+            // Check if round should end
+            if(shouldEndRound()) {
+                setTimeout(nextStage, 500);
+            } else {
+                runBettingRound();
+            }
+        }
+
+        function shouldEndRound() {
+            const active = players.filter(p => p.status === 'active');
+            // If only 1 active, they won (handled in checkWinnerByFold)
+            if(active.length === 1) return true;
+
+            const allMatched = active.every(p => p.currentRoundBet === currentBet || p.chips === 0);
+            
+            // We need to ensure everyone acted. 
+            // In a real game, we'd flag players as 'acted'.
+            // For this lightweight version:
+            // If all matched, and we are not in the middle of a raise war...
+            // Let's assume if all matched, we move on. This might skip check-rounds if logic isn't perfect, but is playable.
+            // *Critically*: Pre-flop big blind has option.
+            
+            // Fix: Only end if `lastAggressor` logic is satisfied. 
+            // Simplification: We will implement a `actionsTaken` counter. If >= active players count AND all matched.
+            
+            if(allMatched && actionsTaken >= active.length) {
+                return true;
+            }
+            return false;
+        }
+
+        let actionsTaken = 0; // Reset at start of betting round
+
+        function handleAiTurn(ai) {
+            // Simple AI Logic
+            // 1. Evaluate Hand
+            // 2. Decide based on Hand Strength vs Cost to Call
+            
+            const handScore = evaluateHandStrength(ai); // 0-100
+            const costToCall = currentBet - ai.currentRoundBet;
+            const potOdds = costToCall / (pot + costToCall);
+            
+            let action = 'fold';
+            
+            // Randomness factor
+            const confidence = handScore + (Math.random() * 20 - 10);
+            
+            if(costToCall === 0) {
+                // Check or Bet
+                if(confidence > 60) action = 'raise'; // Bet
+                else action = 'check';
+            } else {
+                // Call, Raise or Fold
+                if(confidence > 80) action = 'raise';
+                else if(confidence > 40) action = 'call';
+                else action = 'fold';
+            }
+
+            // Always Call if All-in with decent hand
+            if(costToCall >= ai.chips && confidence > 50) action = 'call'; // All in
+
+            // Execute
+            if(action === 'fold') {
+                ai.status = 'folded';
+                showAiAction(ai.id, "FOLD", "text-red-500");
+                document.getElementById(`seat-${ai.id}`).classList.add('opponent-folded');
+            } else if (action === 'check') {
+                showAiAction(ai.id, "CHECK", "text-gray-400");
+            } else if (action === 'call') {
+                placeBet(ai, costToCall);
+                showAiAction(ai.id, "CALL", "text-[#00e701]");
+            } else if (action === 'raise') {
+                const raiseAmt = costToCall + bigBlind; // Min raise
+                placeBet(ai, Math.min(raiseAmt, ai.chips));
+                showAiAction(ai.id, "RAISE", "text-yellow-400");
+                // Reset actions counter because aggression happened? 
+                // In simplified model, we just increment.
+            }
+            
+            actionsTaken++;
+            nextTurn();
+        }
+
+        // --- Stage Transitions ---
+        function nextStage() {
+            // Reset round betting trackers
+            players.forEach(p => p.currentRoundBet = 0);
+            currentBet = 0;
+            actionsTaken = 0;
+            
+            // Hide bet bubbles
+            for(let i=1; i<players.length; i++) document.getElementById(`bet-${players[i].id}`).classList.add('hidden');
+            
+            if(gameStage === 'preflop') {
+                gameStage = 'flop';
+                els.gamePhaseDisplay.innerText = "THE FLOP";
+                dealCommunity(3);
+            } else if (gameStage === 'flop') {
+                gameStage = 'turn';
+                els.gamePhaseDisplay.innerText = "THE TURN";
+                dealCommunity(1);
+            } else if (gameStage === 'turn') {
+                gameStage = 'river';
+                els.gamePhaseDisplay.innerText = "THE RIVER";
+                dealCommunity(1);
+            } else if (gameStage === 'river') {
+                gameStage = 'showdown';
+                els.gamePhaseDisplay.innerText = "SHOWDOWN";
+                handleShowdown();
+                return;
+            }
+            
+            // Start betting round active player (left of dealer)
+            const active = players.filter(p => p.status === 'active');
+            if(active.length < 2) {
+                handleShowdown(); // Everyone folded or all-in logic should be checked
+                return;
+            }
+            
+            activePlayerIndex = (dealerIndex + 1) % players.length;
+            runBettingRound();
+        }
+
+        function dealCommunity(count) {
+            // "Don't refresh card with sanitation" - Append new cards
+            let dealQueue = [];
+            for(let i=0; i<count; i++) {
+                dealQueue.push(() => {
+                    const card = deck.pop();
+                    communityCards.push(card);
+                    renderCommunityCard(card);
+                });
+            }
+            
+            let delay = 0;
+            dealQueue.forEach(fn => {
+                setTimeout(fn, delay);
+                delay += 300;
+            });
+            
+            // Update Player Hand Strength Display
+            setTimeout(() => {
+                const best = evaluate7Cards([...players[0].hand, ...communityCards]);
+                els.playerHandName.innerText = best.name;
+            }, delay);
+        }
+
+        // --- Rendering Helpers ---
+        function renderCommunityCard(card) {
+            // Find first empty slot
+            const slots = els.communityArea.children;
+            const index = communityCards.length - 1;
+            const slot = slots[index];
+            
+            if(slot) {
+                slot.className = ""; // Remove border/slot styles
+                const cardEl = createCardEl(card);
+                cardEl.classList.add('animate-deal');
+                slot.appendChild(cardEl);
+            }
+        }
+
+        function createCardEl(card) {
+            const el = document.createElement('div');
+            const isRed = card.suit === 'h' || card.suit === 'd';
+            el.className = `playing-card ${isRed ? 'suit-red' : 'suit-black'}`;
+            el.innerHTML = `
+                <div class="text-left leading-none">${card.rank}<br><span class="text-xs">${SUIT_ICONS[card.suit]}</span></div>
+                <div class="card-center-suit">${SUIT_ICONS[card.suit]}</div>
+                <div class="text-right leading-none rotate-180">${card.rank}<br><span class="text-xs">${SUIT_ICONS[card.suit]}</span></div>
+            `;
+            return el;
+        }
+
+        function renderPlayerCard(card) {
+            const el = createCardEl(card);
+            el.classList.add('animate-deal');
+            els.playerHand.appendChild(el);
+        }
+
+        function renderOpponentCard(id) {
+            const container = document.getElementById(`cards-${id}`);
+            const el = document.createElement('div');
+            el.className = 'w-8 h-11 bg-[#2f4553] rounded border border-gray-400 card-back animate-deal';
+            container.appendChild(el);
+        }
+
+        function showAiAction(id, text, colorClass = "text-white") {
+            const el = document.getElementById(`action-${id}`);
+            el.innerText = text;
+            el.className = `absolute -bottom-3 bg-[#0f212e] text-[10px] px-2 py-0.5 rounded-full border border-gray-600 z-20 ${colorClass}`;
+            el.classList.remove('hidden');
+        }
+
+        function highlightSeat(id) {
+            // Remove from all
+            for(let i=0; i<players.length; i++) {
+                if(i===0) els.playerIndicator.classList.remove('bg-[#00e701]', 'animate-pulse');
+                else document.getElementById(`seat-${i}`)?.classList.remove('opponent-active');
+            }
+            
+            if(id === 0) {
+                els.playerIndicator.classList.add('bg-[#00e701]', 'animate-pulse');
+                els.playerIndicator.classList.remove('bg-gray-500');
+            } else {
+                document.getElementById(`seat-${id}`)?.classList.add('opponent-active');
+            }
+        }
+
+        // --- User Controls ---
+        function enableUserControls() {
+            els.turnControls.classList.remove('opacity-50', 'pointer-events-none');
+            els.actionButtons.classList.remove('opacity-50', 'pointer-events-none');
+            
+            // Logic for Check/Call button
+            const cost = currentBet - players[0].currentRoundBet;
+            const btn = els.btnCheckCall;
+            if(cost === 0) {
+                btn.innerText = "Check";
+                btn.onclick = () => handleUserAction('check');
+            } else {
+                btn.innerText = `Call $${cost}`;
+                btn.onclick = () => handleUserAction('call');
+            }
+            
+            // Raise Slider logic
+            const maxRaise = players[0].chips;
+            els.raiseSlider.max = maxRaise;
+            els.raiseSlider.value = Math.min(bigBlind, maxRaise);
+            els.raiseAmountDisplay.innerText = `$${els.raiseSlider.value}`;
+            
+            els.raiseSlider.oninput = (e) => els.raiseAmountDisplay.innerText = `$${e.target.value}`;
+        }
+
+        function disableUserControls() {
+            els.turnControls.classList.add('opacity-50', 'pointer-events-none');
+            els.actionButtons.classList.add('opacity-50', 'pointer-events-none');
+        }
+
+        function handleUserAction(action) {
+            const p = players[0];
+            const cost = currentBet - p.currentRoundBet;
+            
+            disableUserControls();
+            
+            if(action === 'fold') {
+                p.status = 'folded';
+                // Grayscale user area?
+            } else if (action === 'check') {
+                // Do nothing
+            } else if (action === 'call') {
+                placeBet(p, cost);
+            } else if (action === 'raise') {
+                const raiseVal = parseInt(els.raiseSlider.value);
+                const totalBet = cost + raiseVal;
+                if(totalBet > 0) placeBet(p, totalBet);
+                else { enableUserControls(); return; } // Invalid 0 raise
+            }
+            
+            actionsTaken++;
+            nextTurn();
+        }
+
+        // --- Evaluation & Showdown ---
+        function handleShowdown() {
+            const active = players.filter(p => p.status === 'active');
+            let winner = null;
+            let bestScore = -1;
+            
+            // Reveal Opponent Cards
+            active.forEach(p => {
+                if(!p.isHuman) {
+                    const container = document.getElementById(`cards-${p.id}`);
+                    container.innerHTML = '';
+                    p.hand.forEach(c => {
+                        const cardEl = createCardEl(c);
+                        // Scale down for opponent
+                        cardEl.style.transform = "scale(0.8)";
+                        container.appendChild(cardEl);
+                    });
+                }
+                
+                // Evaluate
+                const result = evaluate7Cards([...p.hand, ...communityCards]);
+                p.handStrength = result;
+                
+                if(result.value > bestScore) {
+                    bestScore = result.value;
+                    winner = p;
+                }
+            });
+
+            // Announce Winner
+            const resEl = document.getElementById('handResult');
+            resEl.innerText = `${winner.name} Wins with ${winner.handStrength.name}`;
+            resEl.style.opacity = '1';
+            
+            winner.chips += pot;
+            pot = 0;
+            updatePotUI();
+            updateBalanceUI();
+            
+            // Show button for next hand
+            els.nextHandControls.classList.remove('hidden');
+        }
+
+        function checkWinnerByFold() {
+            const active = players.filter(p => p.status === 'active');
+            if(active.length === 1) {
+                const winner = active[0];
+                winner.chips += pot;
+                pot = 0;
+                updatePotUI();
+                updateBalanceUI();
+                document.getElementById('handResult').innerText = `${winner.name} Wins (Opponents Folded)`;
+                document.getElementById('handResult').style.opacity = '1';
+                els.nextHandControls.classList.remove('hidden');
+                return true;
+            }
+            return false;
+        }
+
+        function evaluateHandStrength(player) {
+            // Simple heuristic for AI
+            // 0 = Trash, 100 = Nuts
+            const cards = [...player.hand, ...communityCards];
+            
+            // If pre-flop
+            if(communityCards.length === 0) {
+                const c1 = player.hand[0];
+                const c2 = player.hand[1];
+                let score = c1.value + c2.value;
+                if(c1.value === c2.value) score += 20; // Pair
+                if(c1.suit === c2.suit) score += 5; // Suited
+                if(Math.abs(c1.value - c2.value) === 1) score += 5; // Connector
+                return (score / 50) * 100; // Rough normalize
+            }
+            
+            const res = evaluate7Cards(cards);
+            // Rank 0 (High Card) to 8 (Straight Flush)
+            // Normalize: Rank * 10 + HighCard
+            const normalized = (res.rankIndex * 12) + (res.value % 1000000) / 100000;
+            return Math.min(100, normalized);
+        }
+
+        // --- Existing Evaluator (Kept from previous) ---
+        function evaluate7Cards(cards) {
+            const getCombinations = (arr, k) => { if(k>arr.length || k<=0) return []; if(k===arr.length) return [arr]; if(k===1) return arr.map(e=>[e]); let c=[]; for(let i=0; i<arr.length-k+1; i++) { let h=arr.slice(i,i+1); let t=getCombinations(arr.slice(i+1),k-1); for(let j=0; j<t.length; j++) c.push(h.concat(t[j])); } return c; };
+            const combos = getCombinations(cards, 5);
+            let bestRank=-1, bestScore=-1, bestName="";
+            combos.forEach(h => { const r=score5Hand(h); if(r.score>bestScore){bestScore=r.score; bestRank=r.rank; bestName=r.name;} });
+            return {value:bestScore, rankIndex:bestRank, name:bestName};
+        }
+
+        function score5Hand(hand) {
+            hand.sort((a,b)=>b.value-a.value);
+            const v=hand.map(c=>c.value), s=hand.map(c=>c.suit);
+            const isFlush=s.every(x=>x===s[0]);
+            let isSt=true; for(let i=0;i<4;i++) if(v[i]-v[i+1]!==1) isSt=false;
+            if(!isSt && v[0]===14&&v[1]===5&&v[2]===4&&v[3]===3&&v[4]===2) isSt=true;
+            const c={}; v.forEach(x=>c[x]=(c[x]||0)+1); const cv=Object.values(c).sort((a,b)=>b-a);
+            let r=0, n="High Card";
+            if(isSt&&isFlush){r=8;n="Straight Flush";} else if(cv[0]===4){r=7;n="Four of a Kind";} else if(cv[0]===3&&cv[1]===2){r=6;n="Full House";} else if(isFlush){r=5;n="Flush";} else if(isSt){r=4;n="Straight";} else if(cv[0]===3){r=3;n="Three of a Kind";} else if(cv[0]===2&&cv[1]===2){r=2;n="Two Pair";} else if(cv[0]===2){r=1;n="Pair";}
+            let tb=0; v.forEach((x,i)=> tb+=x*Math.pow(15,4-i));
+            if([7,6,3,2,1].includes(r)) {
+                 const sorted=[...v].sort((a,b)=>(c[b]-c[a])||(b-a));
+                 tb=0; sorted.forEach((x,i)=> tb+=x*Math.pow(15,4-i));
+            }
+            return {rank:r, score:(r*10000000)+tb, name:n};
+        }
+
+        // --- UI Updates ---
+        function updatePotUI() { els.potDisplay.innerText = `$${pot}`; }
+        function updateBalanceUI() { 
+            els.balanceDisplay.innerText = `$${players[0].chips}`; 
+        }
+
+        // --- Wallet ---
+        function openWallet() { els.walletModal.classList.remove('hidden'); }
+        function closeWallet() { els.walletModal.classList.add('hidden'); }
+        function processDeposit() {
+            const amt = parseInt(els.depositInput.value);
+            players[0].chips += amt;
+            updateBalanceUI();
+            closeWallet();
+        }
+        els.walletModal.addEventListener('click', (e) => { if(e.target === els.walletModal) closeWallet(); });
+
+        // Init UI state
+        updateBalanceUI();
+    </script>
+</body>
+</html>
